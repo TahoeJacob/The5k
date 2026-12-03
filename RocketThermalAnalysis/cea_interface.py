@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List
 
-from rocketcea.cea_obj import CEA_Obj
+from rocketcea.cea_obj import CEA_Obj, add_new_fuel
 
 from config import EngineConfig
 
@@ -22,6 +22,14 @@ from config import EngineConfig
 _PA_TO_PSIA = 0.000145038
 _PA_TO_BAR  = 1e-5
 Ru          = 8.31446261815324  # J / (mol·K)
+
+# Custom fuels not in rocketcea's default library.
+# Liquid IPA (2-propanol) at 298.15 K: ΔHf° = -318.1 kJ/mol = -76030 cal/mol;
+# density 786 kg/m³. Used by configs/ipa_lox_sweep.toml.
+add_new_fuel("IPA", """
+fuel IPA C 3 H 8 O 1 wt%=100.0
+h,cal=-76030.0 t(k)=298.15 rho,kg/m3=786.0
+""")
 
 
 # -----------------------------------------------------------------------

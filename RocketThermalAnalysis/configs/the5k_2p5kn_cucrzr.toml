@@ -1,4 +1,4 @@
-# The 5k — 2.5 kN RP-1/LOX, CuCrZr regen-cooled, no film
+# The 2.5k — 2.5 kN RP-1/LOX, CuCrZr regen-cooled, no film
 # Mirrors RPA CuCrZr_2.5kNEnging.txt geometry. Operational T limit (800 °C
 # CuCrZr strength), not melting point.
 
@@ -11,7 +11,8 @@ coolant  = "RP1"
 P_c    = 2.0e6      # 20 bar
 F_vac  = 3074.0     # 2.5 kN SL → 3.074 kN vac
 OF     = 2.0
-frozen = false      # equilibrium CEA
+# OF_sweep = [1.0, 4.0, 0.05]       # start, stop, step  (≈71 points)
+frozen = true      # equilibrium CEA
 
 [geometry]
 exp_ratio          = 6.0     # Ae/At
@@ -26,13 +27,13 @@ R_throat_div_mult  = 0.382
 
 [wall]
 material     = "CuCrZr"
-k            = 170      # [W/m·K]
+k            = 300      # [W/m·K]
 roughness    = 6.3e-5      # SLM 3D-print
 melt_T       = 1073.0      # [K] CuCrZr 800 °C strength limit (Waugh 2021)
 T_ref_stress = 293.0
 
 [coolant]
-T_inlet = 298.0
+T_inlet = 288.0
 P_inlet = 3.5e6      # 35 bar
 mdot    = "auto"     # → mdot_fuel × (1 - film_fraction)
 
@@ -50,7 +51,7 @@ n_chamber        = 72
 split_r_ratio    = 2.0
 split_transition = 10e-3
 dx               = 1e-3
-height_taper = [["chamber", 1.3e-3], ["throat", 1.1e-3], ["exit", 1.5e-3]]
+height_taper = [["chamber", 1.5e-3], ["throat", 1.183e-3], ["exit", 1.5e-3]]
 width_taper  = [
     ["chamber", 1.5e-3],   # N=72 chamber: low HF, wider for lower ΔP
     [0.56,      1.5e-3],   # ~148 mm: end of N=72 zone

@@ -1,0 +1,116 @@
+# NASA TP-2862 (Masters, Armstrong, Price 1988)
+# "High-Pressure Calorimeter Chamber Tests for Liquid Oxygen/Kerosene (LOX/RP-1)
+#  Rocket Combustion"
+# NASA Lewis Research Center.
+# References/NASA-TP-2862_Masters_Armstrong_Price_1988_LOXkero_OFOtriplet_calorimeter.pdf
+#
+# This config models the SHORT calorimeter chamber + 37-element O-F-O triplet
+# injector (Injector 1) at the LOWEST chamber pressure (4.1 MPa nominal). This
+# is the closest match in the paper to our 2.5 kN engine (LOX/RP-1, O-F-O
+# triplet) — although NASA's lowest P_c (41 bar) is still 2x ours (20 bar).
+#
+# REPORTED in the paper:
+#   Engine geometry (Fig 2, "short calorimeter"):
+#     D_c (chamber inner)  = 12.2 cm (4.8 in)        → 122.0 mm
+#     D_t (throat)         = 6.59 cm (2.595 in)      → 65.9 mm
+#     D_e (exit)           = 15.9 cm (6.26 in)       → 159.0 mm
+#     L_chamber (total)    = 35.6 cm (14.0 in)       → 330 mm
+#     L_inj_to_throat      = 25.4 cm (10.0 in)       → 254 mm
+#     L_cyl                = 16.51 cm (6.5 in)       → 165.1 mm
+#     Divergent half-angle = 15°
+#     Resonator adds 2 cm to combustion area
+#   Derived ratios:
+#     exp_ratio (Ae/At)    = (15.9/6.59)^2 = 5.82
+#     cont_ratio (Ac/At)   = (12.2/6.59)^2 = 3.43
+#     L*                   ≈ 0.75 m (from chamber + convergent volume / A_t)
+#
+# Injector — 37-element O-F-O triplet (Table I, "Injector 1"):
+#   Fuel orifice:  d_f = 1.702 mm (0.067 in), total area 84.13 mm²
+#   Ox orifice:    d_o = 1.489 mm (0.059 in), total area 130.52 mm²
+#   Impingement angle: 60°
+#   LOX hole centers: 1.173 cm (0.462 in) apart, fuel centered between
+#   Configuration: square grid, mutually perpendicular orientation
+#   C*_eff = 99.5 % (experimentally determined, injectors 1 & 2)
+#
+# Wall material:
+#   Oxygen-free high-conductivity (OFHC) copper
+#   Coolant: water (calorimetric — not regenerative). Outer wall: 0.5 cm
+#   electroformed nickel
+#
+# Test data (Table III, short chamber, injector 1):
+#   Run | P_c [MPa] | OF
+#    28 |   4.29   | 2.626
+#    29 |   4.34   | 2.795
+#    29 |   4.33   | 3.006
+#    31 |   4.34   | 2.860
+#    31 |   4.31   | 2.990
+#    32 |   4.35   | 2.386
+#    32 |   4.32   | 2.664
+#
+# Measured throat heat flux (Fig 8, P_c = 4.32 MPa, with carbon deposit):
+#   OF = 2.4:  q_throat ≈ 24 Btu/sec/in²  ≈ 3.9 kW/cm²  = 39 MW/m²
+#   OF = 2.6:  q_throat ≈ 26 Btu/sec/in²  ≈ 4.2 kW/cm²  = 42 MW/m²
+#   OF = 2.8:  q_throat ≈ 28 Btu/sec/in²  ≈ 4.6 kW/cm²  = 46 MW/m²
+#   OF = 3.0:  q_throat ≈ 30 Btu/sec/in²  ≈ 4.9 kW/cm²  = 49 MW/m²
+#   (Soot-free equivalent: ~40% higher — heat transfer coefficient
+#    decreases by ~40 % for soot-coated chamber per paper Fig 10)
+#
+# Scaling relationship from paper (Eq. 2 + Fig 9):
+#   Throat region:  Q/A ∝ P_c^0.8
+#   Divergent:      Q/A ∝ P_c^(0.7 to 0.8)
+#   Combustion:     Q/A ∝ P_c^(0.8 to 1.0)
+
+[propellants]
+fuel     = "RP-1"
+oxidizer = "LOX"
+coolant  = "RP1"             # placeholder — actual test was water-cooled
+
+[performance]
+P_c    = 4.32e6              # 43.2 bar — Run 28 nominal (Table III)
+F_vac  = 24000.0             # ≈ P_c·A_t·C_F with C_F≈1.62, ε=5.82
+OF     = 2.626               # Run 28
+frozen = false
+
+[geometry]
+exp_ratio          = 5.82    # (D_e / D_t)² = (15.9 / 6.59)²
+cont_ratio         = 3.43    # (D_c / D_t)² = (12.2 / 6.59)²
+L_star             = 0.75    # derived from V_chamber / A_t (≈ 25.4 cm cyl+conv)
+theta1             = 18.0    # convergent half-angle (from Fig 2 geometry)
+thetaD             = 15.0    # divergent initial half-angle (REPORTED, Fig 2)
+thetaE             = 8.0     # divergent exit half-angle (conical-ish bell)
+R_chamber_mult     = 1.0     # chamber arc — small, copper has tight transition
+R_throat_conv_mult = 1.0
+R_throat_div_mult  = 0.382
+
+[wall]
+material     = "Copper"      # OFHC copper liner
+k            = 330.0         # OFHC Cu thermal conductivity W/(m·K)
+roughness    = 1.0e-6        # smooth machined copper
+melt_T       = 1356.0        # Cu melting point — calorimeter wall stays cold
+T_ref_stress = 293.0
+
+[coolant]
+T_inlet = 300.0              # water-cooled in paper; using RP-1 as placeholder
+P_inlet = 6.0e6              # 60 bar — typical regen test pressure
+mdot    = "auto"             # = mdot_fuel; calorimeter actually uses water flow
+
+[channels]
+# Calorimetric chamber had circumferential coolant passages with manifolded
+# stations — NOT axial channels. We're not modeling the actual coolant geometry;
+# we're using the solver to predict the gas-side q_w at the throat to compare
+# against the paper's measured calorimetric q. So channels here are a
+# placeholder that lets the solver run.
+n_throat         = 60
+n_chamber        = 60
+split_r_ratio    = 1.0
+split_transition = 10e-3
+dx               = 1e-3
+height_taper = [["chamber", 2.0e-3], ["throat", 1.5e-3], ["exit", 2.0e-3]]
+width_taper  = [["chamber", 2.0e-3], ["throat", 1.5e-3], ["exit", 2.0e-3]]
+wall_t_taper = [["chamber", 5.0e-3], ["throat", 5.0e-3], ["exit", 5.0e-3]]
+
+[solver]
+wall_2d         = false
+wall_2d_stress  = false
+use_integral_bl = false
+C_bartz         = 0.026

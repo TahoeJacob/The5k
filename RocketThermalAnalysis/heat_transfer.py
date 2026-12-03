@@ -230,12 +230,12 @@ def _bartz_h(M: float, A: float, T_hw: float,
 
     fac   = 1.0 + (gam - 1.0) / 2.0 * M**2
     sigma = 1.0 / ((0.5 * (T_hw / cea.T_c) * fac + 0.5)**0.68 * fac**0.12)
-
+    
     return (
-        (C / D_t**0.2)
-        * (cea.visc_c**0.2 * cea.Cp_froz_c / cea.Pr_froz_c**0.6)
+        ((C / D_t**0.2)
+        * ((cea.visc_c**0.2 * cea.Cp_froz_c )/ cea.Pr_froz_c**0.6)
         * (cea.P_c / cea.C_star)**0.8
-        * (D_t / R_cur)**0.1
+        * (D_t / R_cur)**0.1)
         * (geom.A_t / A)**0.9
         * sigma
     )
@@ -415,7 +415,7 @@ def _T_aw(M: float, cea: CEAResult) -> float:
     gam = cea.gamma_c
     r   = cea.Pr_froz_c**(1.0 / 3.0)
     N   = M**2
-    return cea.T_c * (1.0 + r * (gam - 1.0) / 2.0 * N) / (1.0 + (gam - 1.0) / 2.0 * N)
+    return cea.T_c * (1.0 + r * ((gam - 1.0) / 2.0) * N) / (1.0 + ((gam - 1.0) / 2.0) * N)
 
 
 def _gas_heat(x: float, M: float, A: float, T_hw: float, dx: float,
@@ -451,7 +451,7 @@ def _gas_heat(x: float, M: float, A: float, T_hw: float, dx: float,
     """
     chan_w, _, _, chan_land = chan_geom.at(x)
     h_g    = h_gas_override if h_gas_override is not None else _bartz_h(M, A, T_hw, cea, geom, C=C_bartz)
-
+    h_g = _bartz_h(M, A, T_hw, cea, geom, C=C_bartz) # Temporary override for testing — replace with h_g_override when ready
     if suppress:
         return 0.0, 0.0, h_g
 

@@ -628,6 +628,153 @@ def _contour_primitives(geom: 'EngineGeometry', layer: str = 'CONTOUR',
     return ents, key_points
 
 
+def _offset_primitives(geom: 'EngineGeometry', offset_fn, layer: str):
+    """Variable-offset version of _contour_primitives.
+
+    offset_fn(x_inj): callable taking x in injector-face coords [m], returns
+                      radial offset [m] at that station.
+
+    Emits the same entity types as _contour_primitives so the DXF feels
+    identical to engine_contour.dxf:
+      - LINE primitives for straight contour segments (f1, f3)
+      - Parallel-ARC primitives for arc segments (f2, f4, f5), with offset
+        taken at each segment's midpoint (constant within segment) —
+        approximation error <0.05 mm for typical SLM tapers where channel
+        height varies smoothly
+      - Two BELL_POLY LINEs + three CONTROL POINTs for the Bezier bell, so
+        the user makes a 3-control-point spline in OnShape exactly like
+        the inner contour. N' and E' use exact offsets; Q' is recomputed
+        from the same slope constraints (θ_D, θ_E) at N' and E'.
+      - POINT markers on the POINTS layer at the seven key transitions
+        (inj/xc/P3/P4/throat/N/exit) for snapping.
+    """
+    # Same geometry as _contour_primitives (throat-centered, metres) ------
+    R_c = geom.R_c
+    R_t = geom.R_t
+    R_e = geom.R_e
+    L_c = geom.L_c
+    L_n = geom.L_nozzle
+    L_total = L_c + L_n
+    th1 = np.deg2rad(geom.theta1)
+    thD = np.deg2rad(geom.thetaD)
+    alp = np.deg2rad(geom.thetaE)
+    r1  = geom.R_throat_conv
+    r2  = geom.R_throat_div
+    rc  = geom.R_chamber
+
+    a1  = -(90.0 + geom.theta1) * np.pi / 180.0
+    xP4 = r1 * np.cos(a1)
+    yP4 = r1 * np.sin(a1) + (r1 + R_t)
+
+    a2  = (geom.thetaD - 90.0) * np.pi / 180.0
+    Nx  = r2 * np.cos(a2)
+    Ny  = r2 * np.sin(a2) + (r2 + R_t)
+
+    mc = -np.tan(th1)
+    bc = yP4 - mc * xP4
+    yc = R_c - rc
+    s  = np.sqrt(mc * mc + 1.0)
+    xc_plus  = (yc - bc + rc * s) / mc
+    xc_minus = (yc - bc - rc * s) / mc
+    xc = xc_minus if xc_minus < xc_plus else xc_plus
+    S = mc * xc - yc + bc
+    xP3 = xc - mc * S / (mc * mc + 1.0)
+    yP3 = yc + S / (mc * mc + 1.0)
+
+    Ex, Ey = L_n, R_e
+    x_inj = -L_c
+
+    def off_tc(x_tc):
+        """Offset at throat-centered x → call offset_fn in injector-face coords."""
+        return float(offset_fn(x_tc + L_c))
+
+    # Per-segment midpoint offsets (constant within each arc segment)
+    off_f2 = off_tc(0.5 * (xc  + xP3))
+    off_f4 = off_tc(0.5 * (xP4 + 0.0))
+    off_f5 = off_tc(0.5 * (0.0 + Nx))
+
+    M = 1000.0
+    ents = []
+
+    # f1: straight chamber — exact LINE between actual ceiling endpoints
+    off_inj = off_tc(x_inj)
+    off_xc  = off_tc(xc)
+    ents.append(_dxf_line(layer,
+                          x_inj * M, (R_c + off_inj) * M,
+                          xc    * M, (R_c + off_xc)  * M))
+
+    # f2: chamber arc — parallel arc at midpoint offset
+    yc_o   = yc  + off_f2
+    yP3_o  = yP3 + off_f2
+    a_top  = 90.0
+    a_P3   = np.degrees(np.arctan2(yP3_o - yc_o, xP3 - xc))
+    ents.append(_dxf_arc(layer, xc * M, yc_o * M, rc * M,
+                         min(a_top, a_P3), max(a_top, a_P3)))
+
+    # f3: linear taper P3 → P4 — exact LINE between actual ceiling endpoints
+    off_P3 = off_tc(xP3)
+    off_P4 = off_tc(xP4)
+    ents.append(_dxf_line(layer,
+                          xP3 * M, (yP3 + off_P3) * M,
+                          xP4 * M, (yP4 + off_P4) * M))
+
+    # f4: throat conv fillet — parallel arc at midpoint offset
+    f4_cy   = (r1 + R_t) + off_f4
+    a_P4    = np.degrees(np.arctan2(yP4 + off_f4 - f4_cy, xP4 - 0.0))
+    a_thr   = -90.0
+    a_P4_n  = a_P4 + 360.0 if a_P4 < 0 else a_P4
+    a_thr_n = a_thr + 360.0
+    ents.append(_dxf_arc(layer, 0.0, f4_cy * M, r1 * M,
+                         min(a_P4_n, a_thr_n), max(a_P4_n, a_thr_n)))
+
+    # f5: throat div fillet — parallel arc at midpoint offset
+    f5_cy   = (r2 + R_t) + off_f5
+    a_N     = np.degrees(np.arctan2(Ny + off_f5 - f5_cy, Nx - 0.0))
+    a_thr5  = -90.0
+    a_N_n   = a_N + 360.0 if a_N < 0 else a_N
+    a_thr5_n = a_thr5 + 360.0
+    ents.append(_dxf_arc(layer, 0.0, f5_cy * M, r2 * M,
+                         min(a_N_n, a_thr5_n), max(a_N_n, a_thr5_n)))
+
+    # f6: Bezier bell — apply offset to the control polygon, same approach
+    # as _contour_primitives. N' and E' use the exact offset at each end;
+    # Q' is recomputed from the same slope constraints (θ_D, θ_E) at those
+    # offset endpoints. For variable offset this is an approximation (the
+    # true offset of a Bezier isn't itself a Bezier), but it's the same
+    # approximation the inner contour makes, and it lets the user create
+    # the spline in OnShape with three snap clicks exactly like
+    # engine_contour.dxf.
+    off_N = off_tc(Nx)
+    off_E = off_tc(Ex)
+    Nx_o, Ny_o = Nx, Ny + off_N
+    Ex_o, Ey_o = Ex, Ey + off_E
+    m1, m2 = np.tan(thD), np.tan(alp)
+    C1 = Ny_o - m1 * Nx_o
+    C2 = Ey_o - m2 * Ex_o
+    Qx_o = (C2 - C1) / (m1 - m2)
+    Qy_o = (m1 * C2 - m2 * C1) / (m1 - m2)
+    ents.append(_dxf_line('BELL_POLY', Nx_o * M, Ny_o * M, Qx_o * M, Qy_o * M))
+    ents.append(_dxf_line('BELL_POLY', Qx_o * M, Qy_o * M, Ex_o * M, Ey_o * M))
+    ents.append(_dxf_point('CONTROL',  Nx_o * M, Ny_o * M))
+    ents.append(_dxf_point('CONTROL',  Qx_o * M, Qy_o * M))
+    ents.append(_dxf_point('CONTROL',  Ex_o * M, Ey_o * M))
+
+    # POINT markers at the 7 key transitions (matches engine_contour.dxf)
+    key_points = [
+        ('inj',    x_inj, R_c + off_inj),
+        ('xc',     xc,    R_c + off_xc),
+        ('P3',     xP3,   yP3 + off_P3),
+        ('P4',     xP4,   yP4 + off_P4),
+        ('throat', 0.0,   R_t + off_tc(0.0)),
+        ('N',      Nx_o,  Ny_o),
+        ('exit',   Ex_o,  Ey_o),
+    ]
+    for _, x, y in key_points:
+        ents.append(_dxf_point('POINTS', x * M, y * M))
+
+    return ents, key_points
+
+
 def export_dxf(geom: 'EngineGeometry', chan_geom, out_dir: str = 'exports'):
     """
     Export the engine geometry as DXF files for OnShape sketch import.
@@ -638,35 +785,52 @@ def export_dxf(geom: 'EngineGeometry', chan_geom, out_dir: str = 'exports'):
     throat lies at (0, R_t) and the X-axis IS the revolve axis.
 
     Files:
-      engine_contour.dxf  — closed revolve profile: inner (hot-gas) wall
-                            on layer CONTOUR_HOT and outer (coolant-side)
-                            wall on layer CONTOUR_COOL, offset radially
-                            by the wall thickness t_w, capped at both
-                            ends so the result is a closed region ready
-                            to revolve.
-      channel_paths.dxf   — channel floor / center / ceiling contours on
-                            three layers (offset from hot wall).
+      engine_contour.dxf   — closed revolve profile: inner (hot-gas) wall
+                             on layer CONTOUR_HOT and outer (coolant-side)
+                             wall on layer CONTOUR_COOL, offset radially
+                             by the wall thickness t_w, capped at both
+                             ends so the result is a closed region ready
+                             to revolve.
+      channel_ceiling.dxf  — closed revolve profile reaching from the hot
+                             wall up to the channel ceiling. Ceiling offset
+                             follows the per-station (t_w + h_channel) taper
+                             defined in config.channels, so revolving this
+                             produces the design-intent variable channel
+                             height.
+      channel_paths.dxf    — channel floor / center / ceiling polylines on
+                             three layers, each at its own taper-following
+                             radial offset.
     """
     import os
     os.makedirs(out_dir, exist_ok=True)
 
-    # Representative wall thickness and channel height (taper-averaged).
-    t_w_arr = np.asarray(chan_geom.chan_t)
-    h_arr   = np.asarray(chan_geom.chan_h)
-    t_rep   = float(np.median(t_w_arr))
-    h_rep   = float(np.median(h_arr))
+    # Taper-aware offset callables (operate on injector-face x in metres).
+    x_j = np.asarray(chan_geom.x_j)
+    t_arr = np.asarray(chan_geom.chan_t)
+    h_arr = np.asarray(chan_geom.chan_h)
+
+    def _t_at(x):   return float(np.interp(x, x_j, t_arr))
+    def _h_at(x):   return float(np.interp(x, x_j, h_arr))
+    def _floor_off(x):   return _t_at(x)
+    def _center_off(x):  return _t_at(x) + 0.5 * _h_at(x)
+    def _ceiling_off(x): return _t_at(x) + _h_at(x)
+
+    L_total = geom.L_c + geom.L_nozzle
+    t_w_med = float(np.median(t_arr))   # uniform wall keeps the contour clean
 
     # ---------- 1) Closed wall contour (hot + cool + end caps) ----------
+    # Wall thickness is typically uniform; if a future config tapers wall_t
+    # too, _contour_primitives' parallel-offset trick stops being exact and
+    # this branch should switch to _offset_polyline as well.
     L_c_mm = geom.L_c  * 1000.0   # throat-centered: injector at -L_c, exit at +L_n
     L_n_mm = geom.L_nozzle * 1000.0
     R_c_mm = geom.R_c * 1000.0
     R_e_mm = geom.R_e * 1000.0
-    t_w_mm = t_rep    * 1000.0
+    t_w_mm = t_w_med * 1000.0
 
     hot_ents,  _ = _contour_primitives(geom, layer='CONTOUR_HOT',  radial_offset=0.0)
-    cool_ents, _ = _contour_primitives(geom, layer='CONTOUR_COOL', radial_offset=t_rep)
+    cool_ents, _ = _contour_primitives(geom, layer='CONTOUR_COOL', radial_offset=t_w_med)
 
-    # End caps (injector-face and nozzle-exit) joining hot ↔ cool walls
     cap_injector = _dxf_line('CONTOUR_CAP',
                              -L_c_mm, R_c_mm,
                              -L_c_mm, R_c_mm + t_w_mm)
@@ -678,37 +842,33 @@ def export_dxf(geom: 'EngineGeometry', chan_geom, out_dir: str = 'exports'):
     contour_dxf = os.path.join(out_dir, 'engine_contour.dxf')
     _write_dxf(contour_dxf, contour_ents)
 
-    # ---------- 1b) Channel-ceiling revolve profile ----------
-    # Closed profile: hot wall + channel ceiling (offset by t_w + h_chan)
-    # + end caps.  Revolve this to get a solid ring reaching out to the
-    # top of the channels — use it as a revolve-cut reference for the
-    # channel height.
-    ceil_off_m = t_rep + h_rep
-    ceil_off_mm = ceil_off_m * 1000.0
-    ceil_hot_ents,  _ = _contour_primitives(geom, layer='CEIL_HOT',
-                                             radial_offset=0.0)
-    ceil_top_ents,  _ = _contour_primitives(geom, layer='CEIL_TOP',
-                                             radial_offset=ceil_off_m)
+    # ---------- 1b) Channel-ceiling revolve profile (taper-following) ----------
+    # Hot wall stays as clean primitives (constant 0 offset).  The ceiling is
+    # built from LINE + ARC + small bell-polyline primitives at the per-
+    # station t_w(x) + h_chan(x) offset, so the closed region revolves into
+    # the design-intent variable channel height. End caps use the local
+    # (t+h) value at each end. POINT markers at the seven key transitions
+    # match engine_contour.dxf's snap-point convention.
+    ceil_hot_ents, _ = _contour_primitives(geom, layer='CEIL_HOT',
+                                            radial_offset=0.0)
+    ceil_top_ents, _ = _offset_primitives(geom, _ceiling_off, layer='CEIL_TOP')
+
+    inj_off_mm  = _ceiling_off(0.0)     * 1000.0
+    exit_off_mm = _ceiling_off(L_total) * 1000.0
     ceil_cap_inj = _dxf_line('CEIL_CAP',
                              -L_c_mm, R_c_mm,
-                             -L_c_mm, R_c_mm + ceil_off_mm)
+                             -L_c_mm, R_c_mm + inj_off_mm)
     ceil_cap_exit = _dxf_line('CEIL_CAP',
                                L_n_mm, R_e_mm,
-                               L_n_mm, R_e_mm + ceil_off_mm)
+                               L_n_mm, R_e_mm + exit_off_mm)
     ceiling_ents = ceil_hot_ents + ceil_top_ents + [ceil_cap_inj, ceil_cap_exit]
     ceiling_dxf = os.path.join(out_dir, 'channel_ceiling.dxf')
     _write_dxf(ceiling_dxf, ceiling_ents)
 
-    # ---------- 2) Channel paths ----------
-
-    floor_off  = t_rep
-    center_off = t_rep + 0.5 * h_rep
-    ceil_off   = t_rep + h_rep
-    # (t_rep / h_rep already computed above)
-
-    floor_ents,  _ = _contour_primitives(geom, 'CH_FLOOR',   radial_offset=floor_off)
-    center_ents, _ = _contour_primitives(geom, 'CH_CENTER',  radial_offset=center_off)
-    ceil_ents,   _ = _contour_primitives(geom, 'CH_CEILING', radial_offset=ceil_off)
+    # ---------- 2) Channel paths (floor / center / ceiling, taper-following) ----------
+    floor_ents,  _ = _offset_primitives(geom, _floor_off,   layer='CH_FLOOR')
+    center_ents, _ = _offset_primitives(geom, _center_off,  layer='CH_CENTER')
+    ceil_ents,   _ = _offset_primitives(geom, _ceiling_off, layer='CH_CEILING')
 
     paths_dxf = os.path.join(out_dir, 'channel_paths.dxf')
     _write_dxf(paths_dxf, floor_ents + center_ents + ceil_ents)
@@ -718,9 +878,10 @@ def export_dxf(geom: 'EngineGeometry', chan_geom, out_dir: str = 'exports'):
     _, _, bell_ctrl = _bell_control_points(geom)
     print(f"\n--- DXF export (throat-centered, x=0 at throat) ---")
     print(f"  {contour_dxf}  (hot+cool walls, t_w={t_w_mm:.2f} mm, end-capped)")
-    print(f"  {ceiling_dxf}  (hot wall + channel ceiling at t_w+h={ceil_off_mm:.2f} mm, end-capped)")
-    print(f"  {paths_dxf}   (offset {floor_off*1000:.2f}/{center_off*1000:.2f}/"
-          f"{ceil_off*1000:.2f} mm on 3 layers)")
+    print(f"  {ceiling_dxf}  (hot wall + tapered channel ceiling, "
+          f"t_w+h range {_ceiling_off(0)*1000:.2f}..{_ceiling_off(L_total)*1000:.2f} mm, "
+          f"throat={_ceiling_off(geom.L_c)*1000:.2f} mm)")
+    print(f"  {paths_dxf}   (taper-following floor/center/ceiling polylines on 3 layers)")
     print(f"  Bell Bezier control points (mm, throat-centered) — for manual")
     print(f"  3-pt control-point spline in OnShape if you want the exact curve:")
     for label, (x, y) in zip(('N (start)', 'Q (ctrl)', 'E (exit) '), bell_ctrl):

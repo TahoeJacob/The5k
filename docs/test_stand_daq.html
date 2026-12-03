@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test Stand — DAQ Cable Block Diagram</title>
+<style>
+  :root {
+    --c-stand:  #fde2d4;
+    --c-umbil:  #eaeaea;
+    --c-ctrl:   #d6e9f5;
+    --c-teensy: #fff7c4;
+    --c-power:  #f8d7da;
+    --c-edge:   #222;
+    --c-arrow:  #222;
+    --c-rail:   #a14;
+    --c-text:   #1a1a1a;
+    --c-muted:  #555;
+    --c-bg:     #fafafa;
+    --c-card:   #ffffff;
+    --c-border: #e3e3e3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --c-text:   #ececec;
+      --c-muted:  #aaa;
+      --c-bg:     #15171a;
+      --c-card:   #1d2024;
+      --c-border: #2c2f33;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--c-bg);
+    color: var(--c-text);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    border-bottom: 1px solid var(--c-border);
+    padding: 24px 32px 18px;
+    background: var(--c-card);
+  }
+  header h1 { font-size: 22px; margin: 0 0 4px; }
+  header .subtitle { color: var(--c-muted); font-size: 14px; }
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--c-card);
+    border-bottom: 1px solid var(--c-border);
+    padding: 10px 32px;
+    display: flex; gap: 18px; flex-wrap: wrap;
+    font-size: 13px;
+  }
+  nav a {
+    color: var(--c-muted); text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  nav a:hover { color: var(--c-text); border-bottom-color: var(--c-text); }
+  main { max-width: 1200px; margin: 0 auto; padding: 28px 32px 80px; }
+  section { margin: 36px 0; }
+  section h2 {
+    font-size: 18px; margin: 0 0 6px;
+    border-bottom: 1px solid var(--c-border);
+    padding-bottom: 6px;
+  }
+  section h2 .tag {
+    font-size: 11px; font-weight: 500; color: var(--c-muted);
+    margin-left: 8px;
+  }
+  .card {
+    background: var(--c-card);
+    border: 1px solid var(--c-border);
+    border-radius: 10px;
+    padding: 18px;
+    margin-top: 12px;
+    overflow-x: auto;
+  }
+  svg { display: block; max-width: 100%; height: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td {
+    border: 1px solid var(--c-border);
+    padding: 8px 10px; vertical-align: top; text-align: left;
+  }
+  th {
+    background: var(--c-ctrl); color: #1a1a1a;
+    font-weight: 600;
+  }
+  @media (prefers-color-scheme: dark) {
+    th { background: #2b3a48; color: #ececec; }
+  }
+  td.mono, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+  ul.notes { padding-left: 20px; margin: 8px 0; }
+  ul.notes li { margin: 6px 0; }
+  .legend {
+    display: flex; gap: 24px; margin-top: 10px;
+    font-size: 12.5px; color: var(--c-muted);
+    flex-wrap: wrap;
+  }
+  .legend .swatch {
+    display: inline-block; width: 28px; height: 2px;
+    vertical-align: middle; margin-right: 6px;
+  }
+  .legend .swatch.signal { background: var(--c-arrow); height: 2px; }
+  .legend .swatch.rail   { background: var(--c-rail); height: 3px; }
+  .pill {
+    display: inline-block;
+    padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600;
+    background: var(--c-power); color: #1a1a1a;
+    margin-left: 6px; vertical-align: 1px;
+  }
+  footer {
+    color: var(--c-muted); font-size: 12px;
+    text-align: center; padding: 24px;
+    border-top: 1px solid var(--c-border);
+  }
+  /* SVG text helpers (inherit theme color) */
+  svg text { fill: var(--c-text); }
+  svg .muted { fill: var(--c-muted); }
+  svg .label { font-size: 11px; font-style: italic; fill: var(--c-muted); }
+  svg .box-text { font-size: 11.5px; }
+  svg .box-strong { font-weight: 600; }
+  svg .zone-title { font-size: 13px; font-weight: 700; }
+  svg .title-bold { font-size: 15px; font-weight: 700; }
+
+  @media print {
+    nav { display: none; }
+    body { background: #fff; color: #000; }
+    .card { border-color: #ccc; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Rocket Engine Test Stand — DAQ Cable Block Diagram</h1>
+  <div class="subtitle">2.5 kN LOX/RP-1 &nbsp;·&nbsp; 8 pressure &nbsp;·&nbsp; 8 thermocouple &nbsp;·&nbsp; 8 valve &nbsp;·&nbsp; v1 / 2026-06-01</div>
+</header>
+
+<nav>
+  <a href="#block">Block diagram</a>
+  <a href="#cables">Cable spec</a>
+  <a href="#ground">Grounding</a>
+  <a href="#connectors">Connectors</a>
+  <a href="#estop">E-stop chain</a>
+  <a href="#bom">Bill of materials</a>
+</nav>
+
+<main>
+
+<!-- ─────────── BLOCK DIAGRAM ─────────── -->
+<section id="block">
+  <h2>Block diagram <span class="tag">test stand · umbilical · control box</span></h2>
+  <div class="card">
+    <svg viewBox="0 0 1100 620" role="img" aria-label="DAQ cable block diagram">
+      <!-- Zones -->
+      <rect x="10"  y="40" width="280" height="560" rx="8" fill="var(--c-stand)" stroke="var(--c-edge)" stroke-width="1.2" opacity="0.65"/>
+      <rect x="300" y="40" width="200" height="560" rx="8" fill="var(--c-umbil)" stroke="var(--c-edge)" stroke-width="1.2" opacity="0.55"/>
+      <rect x="510" y="40" width="580" height="560" rx="8" fill="var(--c-ctrl)"  stroke="var(--c-edge)" stroke-width="1.2" opacity="0.55"/>
+      <text x="150"  y="62" text-anchor="middle" class="zone-title">TEST STAND  (downrange)</text>
+      <text x="400"  y="62" text-anchor="middle" class="zone-title">UMBILICAL  (~30 m)</text>
+      <text x="800"  y="62" text-anchor="middle" class="zone-title">CONTROL BOX  (bunker)</text>
+
+      <!-- arrow defs -->
+      <defs>
+        <marker id="arr"  markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 z" fill="var(--c-arrow)"/>
+        </marker>
+        <marker id="arrR" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 z" fill="var(--c-rail)"/>
+        </marker>
+      </defs>
+
+      <!-- TEST STAND boxes -->
+      <g font-family="system-ui,sans-serif">
+        <!-- PT -->
+        <rect x="30" y="90" width="240" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="150" y="115" text-anchor="middle" class="box-text box-strong">8× Pressure Transducer  (PT-01..08)</text>
+        <text x="150" y="135" text-anchor="middle" class="box-text muted">4–20 mA, 2-wire loop-powered</text>
+
+        <!-- TC -->
+        <rect x="30" y="180" width="240" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="150" y="205" text-anchor="middle" class="box-text box-strong">8× K-type Thermocouple  (TC-01..08)</text>
+        <text x="150" y="225" text-anchor="middle" class="box-text muted">exposed bead or MgO-sheathed</text>
+
+        <!-- Valves -->
+        <rect x="30" y="270" width="240" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="150" y="295" text-anchor="middle" class="box-text box-strong">8× Solenoid Valves  (V-01..08)</text>
+        <text x="150" y="315" text-anchor="middle" class="box-text muted">24 V DC coil · NC main / NO vent</text>
+
+        <!-- E-stop -->
+        <rect x="30" y="360" width="240" height="42" rx="6" fill="var(--c-power)" stroke="var(--c-edge)"/>
+        <text x="150" y="386" text-anchor="middle" class="box-text box-strong">Field E-stop  (NC mushroom)</text>
+
+        <!-- Engine -->
+        <rect x="30" y="490" width="240" height="80" rx="6" fill="#ffe6cf" stroke="var(--c-edge)" stroke-width="1.4"/>
+        <text x="150" y="525" text-anchor="middle" class="box-text box-strong">ENGINE + PLUMBING</text>
+        <text x="150" y="545" text-anchor="middle" class="box-text muted">LOX · RP-1 · He purge · igniter</text>
+      </g>
+
+      <!-- UMBILICAL labels -->
+      <g>
+        <text x="400" y="115" text-anchor="middle" class="label">2-cond shielded (Belden 9841)</text>
+        <text x="400" y="200" text-anchor="middle" class="label">K-type extension cable</text>
+        <text x="400" y="215" text-anchor="middle" class="label">(yellow jacket — NOT copper)</text>
+        <text x="400" y="290" text-anchor="middle" class="label">18 AWG twin</text>
+        <text x="400" y="305" text-anchor="middle" class="label">(flyback diode at coil)</text>
+        <text x="400" y="386" text-anchor="middle" class="label">2-cond NC loop</text>
+      </g>
+
+      <!-- CONTROL BOX boxes -->
+      <g>
+        <!-- Conditioning column -->
+        <rect x="530" y="90" width="160" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="610" y="115" text-anchor="middle" class="box-text box-strong">165 Ω shunt block</text>
+        <text x="610" y="135" text-anchor="middle" class="box-text muted">I→V, 0.66–3.3 V per ch</text>
+
+        <rect x="530" y="180" width="160" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="610" y="205" text-anchor="middle" class="box-text box-strong">TC terminal strip</text>
+        <text x="610" y="225" text-anchor="middle" class="box-text muted">CJ stays at MAX31856</text>
+
+        <rect x="530" y="270" width="160" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="610" y="295" text-anchor="middle" class="box-text box-strong">8× MOSFET HSD board</text>
+        <text x="610" y="315" text-anchor="middle" class="box-text muted">logic-level gate, flyback</text>
+
+        <!-- ADC column -->
+        <rect x="720" y="90" width="170" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="805" y="115" text-anchor="middle" class="box-text box-strong">ADS1256</text>
+        <text x="805" y="135" text-anchor="middle" class="box-text muted">24-bit · 30 kSPS · 8-ch SPI</text>
+
+        <rect x="720" y="180" width="170" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="805" y="205" text-anchor="middle" class="box-text box-strong">2× PWF MAX31856  (4-ch)</text>
+        <text x="805" y="225" text-anchor="middle" class="box-text muted">universal TC · SPI</text>
+
+        <!-- 24V PSU + E-stop chain -->
+        <rect x="530" y="370" width="160" height="100" rx="6" fill="var(--c-power)" stroke="var(--c-edge)"/>
+        <text x="610" y="397" text-anchor="middle" class="box-text box-strong">24 V PSU</text>
+        <text x="610" y="416" text-anchor="middle" class="box-text">+ E-stop chain</text>
+        <text x="610" y="434" text-anchor="middle" class="box-text">+ watchdog relay</text>
+        <text x="610" y="452" text-anchor="middle" class="box-text">→ solenoid bus</text>
+
+        <!-- Teensy -->
+        <rect x="720" y="370" width="350" height="100" rx="6" fill="var(--c-teensy)" stroke="var(--c-edge)" stroke-width="1.4"/>
+        <text x="895" y="395" text-anchor="middle" class="box-text box-strong">TEENSY 4.1</text>
+        <text x="895" y="415" text-anchor="middle" class="box-text">· SPI bus → ADS1256 + 2× MAX31856</text>
+        <text x="895" y="431" text-anchor="middle" class="box-text">· GPIO → MOSFET drivers</text>
+        <text x="895" y="447" text-anchor="middle" class="box-text">· SD log + Ethernet stream</text>
+
+        <!-- Laptop -->
+        <rect x="720" y="510" width="350" height="62" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="895" y="535" text-anchor="middle" class="box-text box-strong">Laptop  ·  Python + InfluxDB + Grafana</text>
+        <text x="895" y="555" text-anchor="middle" class="box-text muted">live UI · sequence runner · post-test export</text>
+      </g>
+
+      <!-- ARROWS -->
+      <!-- PT path: stand → shunt → ADS -->
+      <line x1="270" y1="121" x2="530" y2="121" stroke="var(--c-arrow)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="690" y1="121" x2="720" y2="121" stroke="var(--c-arrow)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <!-- TC path -->
+      <line x1="270" y1="211" x2="530" y2="211" stroke="var(--c-arrow)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="690" y1="211" x2="720" y2="211" stroke="var(--c-arrow)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <!-- Valve path: MOSFET → coils  (reverse direction) -->
+      <line x1="530" y1="301" x2="270" y2="301" stroke="var(--c-rail)" stroke-width="2" marker-end="url(#arrR)"/>
+      <!-- E-stop path -->
+      <line x1="270" y1="381" x2="530" y2="381" stroke="var(--c-rail)" stroke-width="2"/>
+      <line x1="530" y1="381" x2="530" y2="370" stroke="var(--c-rail)" stroke-width="2"/>
+
+      <!-- SPI bus from ADC/MAX to Teensy -->
+      <line x1="805" y1="242" x2="805" y2="370" stroke="var(--c-arrow)" stroke-width="1.2"/>
+      <text x="830" y="320" class="label">SPI bus</text>
+
+      <!-- Teensy GPIO → MOSFET -->
+      <line x1="720" y1="395" x2="690" y2="310" stroke="var(--c-arrow)" stroke-width="1.2" marker-end="url(#arr)"/>
+      <text x="690" y="345" class="label">GPIO</text>
+
+      <!-- 24 V PSU → MOSFET load side  (switched rail) -->
+      <line x1="610" y1="370" x2="610" y2="332" stroke="var(--c-rail)" stroke-width="2.2" marker-end="url(#arrR)"/>
+      <text x="660" y="355" class="label" style="fill:var(--c-rail)">switched 24 V</text>
+
+      <!-- Teensy → laptop -->
+      <line x1="895" y1="470" x2="895" y2="510" stroke="var(--c-arrow)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <text x="925" y="495" class="label">Ethernet</text>
+    </svg>
+
+    <div class="legend">
+      <span><span class="swatch signal"></span>signal / data</span>
+      <span><span class="swatch rail"></span>switched 24 V / E-stop chain</span>
+    </div>
+  </div>
+</section>
+
+<!-- ─────────── CABLE SPEC ─────────── -->
+<section id="cables">
+  <h2>Cable specification</h2>
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>Link</th>
+          <th>Cable</th>
+          <th>AWG</th>
+          <th>Conductors</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>PT → bunker</td>
+          <td>Belden 9841 / 9842 (2-pair shielded)</td>
+          <td>22</td>
+          <td>2 + shield</td>
+          <td>Loop-powered. Shield drain to bunker GND only.</td>
+        </tr>
+        <tr>
+          <td>TC → bunker</td>
+          <td>K-type extension cable, shielded (yellow jacket)</td>
+          <td>24</td>
+          <td>2 + shield</td>
+          <td><strong>MUST</strong> be TC-grade alloy. Yellow = +, red = – (US/IEC). Run all the way to the MAX31856.</td>
+        </tr>
+        <tr>
+          <td>Valve coil ← bunker</td>
+          <td>Generic shielded twin</td>
+          <td>18</td>
+          <td>2 + shield</td>
+          <td>1N4007 flyback across coil <em>at the coil end</em>. Separate conduit from signal cables.</td>
+        </tr>
+        <tr>
+          <td>E-stop loop</td>
+          <td>Generic instrumentation cable</td>
+          <td>20</td>
+          <td>2</td>
+          <td>Normally-closed contacts. Fail-safe: break = trip.</td>
+        </tr>
+        <tr>
+          <td>Umbilical connector</td>
+          <td>M16/M23 mil-circular (Amphenol PT or AliExpress equiv.)</td>
+          <td>—</td>
+          <td>≥30 pin</td>
+          <td>One mateable connector per zone. Spare pins = future channels.</td>
+        </tr>
+        <tr>
+          <td>SPI internal</td>
+          <td>Ribbon or pre-crimped Dupont</td>
+          <td>28</td>
+          <td>≥7</td>
+          <td>Keep ADS1256 + MAX31856 within 100 mm of Teensy.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ─────────── GROUNDING ─────────── -->
+<section id="ground">
+  <h2>Grounding <span class="tag">single-point star</span></h2>
+  <div class="card">
+    <ul class="notes">
+      <li><strong>One</strong> star ground bolt in the control box. PSU GND, Teensy GND, ADS1256 AGND, MAX31856 GND, and all shield drains land on the same bolt.</li>
+      <li><strong>Shields terminate at the bunker end only.</strong> Float them at the sensor end. Earthing both ends creates a ground loop through the test-stand chassis; on a 30 m run this dumps 50 Hz hum onto every PT trace.</li>
+      <li><strong>Stand chassis is bonded to safety earth</strong> (so a shorted heater can't electrify the frame), but <em>not</em> to signal ground. Two separate bonds.</li>
+      <li><strong>Cold junction lives at the MAX31856 chip</strong> — do not transition K-type extension wire to copper at a terminal strip mid-cable. Yellow jacket all the way in.</li>
+      <li><strong>Run signal conduit ≥100 mm from valve-power conduit.</strong> Coil switching otherwise injects spikes into PT/TC lines that look exactly like real events.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ─────────── CONNECTORS ─────────── -->
+<section id="connectors">
+  <h2>Connector strategy</h2>
+  <div class="card">
+    <ul class="notes">
+      <li>One large multi-pin circular connector per signal class at the umbilical/stand interface. Means the umbilical can be rolled up and the stand torn down without disturbing DAQ wiring.</li>
+      <li>Cheapest decent: <strong>M16/M23 industrial from AliExpress</strong> (~$15/pair, 19-pin).</li>
+      <li>Step up: <strong>Amphenol PT-series</strong> if you expect more than ~50 mate cycles.</li>
+      <li>Always allocate ≥20% spare pins for future channels.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ─────────── E-STOP CHAIN ─────────── -->
+<section id="estop">
+  <h2>E-stop &amp; safe-state chain <span class="pill">hardware-enforced</span></h2>
+  <div class="card">
+    <p style="margin: 4px 0 14px; color: var(--c-muted);">
+      The 24 V solenoid bus is broken by any element in the chain. No firmware path can hold a valve open against this — MOSFET drivers sit on the load side, so if the bus is dead, the drain has no path.
+    </p>
+    <svg viewBox="0 0 1100 480" role="img" aria-label="E-stop chain diagram">
+      <defs>
+        <marker id="arrR2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+          <path d="M0,0 L8,3 L0,6 z" fill="var(--c-rail)"/>
+        </marker>
+      </defs>
+
+      <!-- chain row -->
+      <g font-family="system-ui,sans-serif">
+        <rect x="20"  y="40" width="140" height="70" rx="6" fill="var(--c-power)" stroke="var(--c-edge)"/>
+        <text x="90"  y="72" text-anchor="middle" class="box-text box-strong">24 V PSU</text>
+        <text x="90"  y="92" text-anchor="middle" class="box-text muted">(bench)</text>
+
+        <rect x="200" y="40" width="140" height="70" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="270" y="72" text-anchor="middle" class="box-text box-strong">Bunker E-stop</text>
+        <text x="270" y="92" text-anchor="middle" class="box-text muted">(NC)</text>
+
+        <rect x="380" y="40" width="140" height="70" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="450" y="72" text-anchor="middle" class="box-text box-strong">Field E-stop</text>
+        <text x="450" y="92" text-anchor="middle" class="box-text muted">(NC)</text>
+
+        <rect x="560" y="40" width="170" height="70" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="645" y="68" text-anchor="middle" class="box-text box-strong">Watchdog relay</text>
+        <text x="645" y="86" text-anchor="middle" class="box-text muted">Teensy heartbeat</text>
+        <text x="645" y="102" text-anchor="middle" class="box-text muted">500 ms timeout</text>
+
+        <rect x="770" y="40" width="170" height="70" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="855" y="72" text-anchor="middle" class="box-text box-strong">Igniter arm key</text>
+        <text x="855" y="92" text-anchor="middle" class="box-text muted">NC · separate rail</text>
+
+        <!-- chain arrows -->
+        <line x1="160" y1="75" x2="200" y2="75" stroke="var(--c-rail)" stroke-width="2.2" marker-end="url(#arrR2)"/>
+        <line x1="340" y1="75" x2="380" y2="75" stroke="var(--c-rail)" stroke-width="2.2" marker-end="url(#arrR2)"/>
+        <line x1="520" y1="75" x2="560" y2="75" stroke="var(--c-rail)" stroke-width="2.2" marker-end="url(#arrR2)"/>
+        <line x1="730" y1="75" x2="770" y2="75" stroke="var(--c-rail)" stroke-width="2.2" marker-end="url(#arrR2)"/>
+
+        <!-- buses row -->
+        <rect x="120" y="180" width="280" height="70" rx="6" fill="#fde2d4" stroke="var(--c-edge)"/>
+        <text x="260" y="208" text-anchor="middle" class="box-text box-strong">MAIN BUS  (switched 24 V)</text>
+        <text x="260" y="228" text-anchor="middle" class="box-text">feeds NC valves → fail CLOSED</text>
+
+        <rect x="430" y="180" width="280" height="70" rx="6" fill="#d6e9f5" stroke="var(--c-edge)"/>
+        <text x="570" y="208" text-anchor="middle" class="box-text box-strong">VENT BUS  (switched 24 V)</text>
+        <text x="570" y="228" text-anchor="middle" class="box-text">feeds NO valves → fail OPEN</text>
+
+        <rect x="740" y="180" width="200" height="70" rx="6" fill="var(--c-power)" stroke="var(--c-edge)"/>
+        <text x="840" y="208" text-anchor="middle" class="box-text box-strong">IGNITER BUS</text>
+        <text x="840" y="228" text-anchor="middle" class="box-text">arm-key gated</text>
+
+        <!-- chain → buses -->
+        <line x1="270" y1="110" x2="270" y2="180" stroke="var(--c-rail)" stroke-width="2.2" marker-end="url(#arrR2)"/>
+        <line x1="570" y1="110" x2="570" y2="180" stroke="var(--c-rail)" stroke-width="2.2" marker-end="url(#arrR2)"/>
+        <line x1="855" y1="110" x2="855" y2="180" stroke="var(--c-rail)" stroke-width="2.2" marker-end="url(#arrR2)"/>
+
+        <!-- Loads -->
+        <rect x="120" y="320" width="130" height="80" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="185" y="350" text-anchor="middle" class="box-text">LOX main valve</text>
+        <text x="185" y="368" text-anchor="middle" class="box-text">Fuel main valve</text>
+        <text x="185" y="386" text-anchor="middle" class="box-text muted">(NC)</text>
+
+        <rect x="270" y="320" width="130" height="80" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="335" y="358" text-anchor="middle" class="box-text">He purge</text>
+        <text x="335" y="378" text-anchor="middle" class="box-text muted">(NC)</text>
+
+        <rect x="430" y="320" width="130" height="80" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="495" y="350" text-anchor="middle" class="box-text">LOX vent</text>
+        <text x="495" y="368" text-anchor="middle" class="box-text">Fuel vent</text>
+        <text x="495" y="386" text-anchor="middle" class="box-text muted">(NO)</text>
+
+        <rect x="580" y="320" width="130" height="80" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="645" y="358" text-anchor="middle" class="box-text">Drain / dump</text>
+        <text x="645" y="378" text-anchor="middle" class="box-text muted">(NO)</text>
+
+        <rect x="780" y="320" width="130" height="80" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="845" y="358" text-anchor="middle" class="box-text">Igniter</text>
+        <text x="845" y="378" text-anchor="middle" class="box-text muted">squib / spark</text>
+
+        <!-- buses → loads -->
+        <line x1="200" y1="250" x2="180" y2="320" stroke="var(--c-rail)" stroke-width="1.6" marker-end="url(#arrR2)"/>
+        <line x1="320" y1="250" x2="330" y2="320" stroke="var(--c-rail)" stroke-width="1.6" marker-end="url(#arrR2)"/>
+        <line x1="510" y1="250" x2="495" y2="320" stroke="var(--c-rail)" stroke-width="1.6" marker-end="url(#arrR2)"/>
+        <line x1="620" y1="250" x2="640" y2="320" stroke="var(--c-rail)" stroke-width="1.6" marker-end="url(#arrR2)"/>
+        <line x1="840" y1="250" x2="845" y2="320" stroke="var(--c-rail)" stroke-width="1.6" marker-end="url(#arrR2)"/>
+
+        <!-- side note: valve logic -->
+        <rect x="950" y="180" width="140" height="120" rx="6" fill="#fff" stroke="var(--c-edge)"/>
+        <text x="1020" y="205" text-anchor="middle" class="box-text box-strong">Valve logic</text>
+        <text x="960" y="230" class="box-text" style="font-size:10.5px">Main  →  NC, energise-open</text>
+        <text x="960" y="248" class="box-text" style="font-size:10.5px">Vent  →  NO, energise-close</text>
+        <text x="960" y="272" class="box-text" style="font-size:10.5px">Bus dead =</text>
+        <text x="960" y="288" class="box-text" style="font-size:10.5px">props stop, tanks vent.</text>
+      </g>
+
+      <!-- Bottom note -->
+      <rect x="20" y="430" width="1060" height="40" rx="6" fill="var(--c-teensy)" stroke="var(--c-edge)"/>
+      <text x="550" y="455" text-anchor="middle" class="box-text">
+        MOSFET drivers on the LOAD side of the bus. Firmware crash, lost USB, ground bounce → none can override the chain.
+      </text>
+    </svg>
+  </div>
+</section>
+
+<!-- ─────────── BOM ─────────── -->
+<section id="bom">
+  <h2>Bunker-side BOM <span class="tag">starter kit</span></h2>
+  <div class="card">
+    <table>
+      <thead>
+        <tr><th>Item</th><th>Qty</th><th>Source</th><th>Approx NZD</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Teensy 4.1</td><td>1</td><td>PJRC / Mouser</td><td>$60</td></tr>
+        <tr><td>ADS1256 breakout (24-bit, 8-ch)</td><td>1</td><td>AliExpress</td><td>$25</td></tr>
+        <tr><td>PWF SEN-30005 (4-ch MAX31856)</td><td>2</td><td>Playing With Fusion</td><td>$240</td></tr>
+        <tr><td>High-side MOSFET driver board (8-ch)</td><td>1</td><td>Pololu / generic</td><td>$80</td></tr>
+        <tr><td>24 V industrial PSU (5 A)</td><td>1</td><td>Jaycar / RS NZ</td><td>$70</td></tr>
+        <tr><td>E-stop mushroom (NC, 22 mm)</td><td>2</td><td>Jaycar</td><td>$40</td></tr>
+        <tr><td>Watchdog relay (24 V coil)</td><td>1</td><td>RS NZ</td><td>$25</td></tr>
+        <tr><td>DIN-rail enclosure (IP65)</td><td>1</td><td>Jaycar HB-6386 or sim.</td><td>$80</td></tr>
+        <tr><td>Umbilical connectors (M23, 19-pin pair)</td><td>3</td><td>AliExpress</td><td>$90</td></tr>
+        <tr><td>4–20 mA pressure transducers (350 bar)</td><td>8</td><td>AliExpress (verify spec!)</td><td>$320</td></tr>
+        <tr><td>K-type TC probes</td><td>8</td><td>RS NZ / Element14</td><td>$160</td></tr>
+        <tr><td>Cable + small parts (resistors, diodes, lugs)</td><td>—</td><td>—</td><td>$120</td></tr>
+        <tr style="font-weight:700;"><td>Subtotal</td><td>—</td><td>—</td><td>≈ $1,310 NZD</td></tr>
+      </tbody>
+    </table>
+    <p style="font-size:12px;color:var(--c-muted);margin-top:8px;">
+      Prices indicative as of June 2026; AliExpress PT specs need verification before hot-fire use — pull the datasheet, check burst rating ≥3× max chamber pressure, and pressure-test every unit on a hand-pump before installing.
+    </p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  Test-stand DAQ design · cable block diagram &amp; safety chain · v1 / 2026-06-01
+</footer>
+
+</body>
+</html>

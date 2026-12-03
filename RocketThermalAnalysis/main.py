@@ -30,6 +30,8 @@ from dataclasses import replace
 
 
 DEFAULT_CONFIG = Path(__file__).parent / "configs" / "the5k_2p5kn_cucrzr.toml"
+# DEFAULT_CONFIG = Path(__file__).parent / "configs" / "ipa_lox_sweep.toml"
+
 
 
 def _resolve_config_path(argv: list[str]) -> Path:

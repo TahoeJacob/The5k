@@ -1,0 +1,47 @@
+# IPA / LOX — CEA sweep only.
+# For a friend's engine (not the 2.5 kN CuCrZr regen).
+# OF_sweep is set but OF is not, so cea_interface plots T_c / C* / Isp / γ
+# vs O/F and exits before any thermal analysis runs.
+#
+# Run:  python main.py configs/ipa_lox_sweep.toml
+#
+# Stoichiometric mass O/F for C3H8O + 4.5 O2 → 3 CO2 + 4 H2O ≈ 2.4.
+# Peak T_c on the plot will sit very close to that value (typically 0–5 %
+# lean of stoich because of dissociation). Peak Isp will sit slightly
+# fuel-rich of peak T_c, which is the usual design point.
+
+[propellants]
+fuel     = "IPA"        # registered as custom fuel in cea_interface.py
+oxidizer = "LOX"
+coolant  = "RP1"        # placeholder — not used in sweep-only run
+
+[performance]
+P_c      = 2.0e6                  # 20 bar — pick whatever P_c the friend's engine runs
+F_vac    = 3074.0                 # placeholder, not used in sweep
+OF_sweep = [0.5, 4.0, 0.05]       # start, stop, step  (≈71 points)
+frozen   = false                  # equilibrium (use true for frozen-flow comparison)
+
+# Below this point: required by config_loader but unused in sweep-only run.
+[geometry]
+exp_ratio = 6.0
+
+[wall]
+material  = "CuCrZr"
+k         = 300
+roughness = 6.3e-5
+melt_T    = 1073.0
+
+[coolant]
+T_inlet = 298.0
+P_inlet = 3.5e6
+mdot    = "auto"
+
+[channels]
+n_throat         = 36
+n_chamber        = 72
+split_r_ratio    = 0.5
+split_transition = 10e-3
+dx               = 1e-3
+height_taper = [["chamber", 1.5e-3], ["throat", 1.2e-3], ["exit", 1.5e-3]]
+width_taper  = [["chamber", 1.5e-3], ["throat", 1.2e-3], ["exit", 1.5e-3]]
+wall_t_taper = [["chamber", 1.0e-3], ["throat", 1.0e-3], ["exit", 1.0e-3]]
